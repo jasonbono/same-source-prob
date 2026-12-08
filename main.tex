@@ -51,99 +51,60 @@ Lucor (\url{lucor.ai})\\
 
 \begin{abstract}
 When two observations share a value, how likely is it that they came from the same latent source?
-This question underlies entity resolution, record linkage, and any setting where latent entities emit observable values with heterogeneous intensities.
-Practitioners have long known that rare values are more informative than common ones and have built empirical adjustments accordingly, yet a closed-form account of \emph{which summary of entity heterogeneity controls the answer} has been missing.
+The question arises in record linkage and entity resolution, where rare values are known to carry more evidence than common ones and are usually handled by empirical frequency adjustments.
 
-We model the emission process as a bipartite multigraph connecting entities to value labels and derive a closed-form estimator for the collision-conditioned same-source probability $P(\text{same source}\mid\text{value collision})$.
-The surprise is one of simplicity: under a maximum-entropy (configuration-model) ensemble consistent with observed value marginals, the ensemble mean of the exact posterior depends on the unknown entity side only through a single scalar---the across-entity degree variance~$\sigma^2$.
-No knowledge of the full entity--value emission structure is needed; $\sigma^2$ acts as a sufficient statistic for the entity-degree sequence.
-We also derive an analytic expression for the ensemble variance (uncertainty) of the posterior, which depends on one additional degree-shape statistic, and validate both formulas by exact enumeration in small cases and by end-to-end simulations.
+We model emission as a bipartite multigraph between entities and value labels and study $\theta=P(\text{same source}\mid\text{value collision})$ for two draws.
+When the graph is known, $\theta$ has an exact expression.
+When only the value marginals are known, we take the bipartite configuration model as the reference ensemble and show that the ensemble mean of $\theta$ depends on the entity side only through the variance $\sigma^2$ of the entity degrees.
+This gives a closed-form estimator that uses the value counts, the number of entities, and $\sigma^2$.
+We also give the ensemble variance, which requires one further statistic of the degree sequence, and check both formulas by exact enumeration in small cases and by simulation.
 \end{abstract}
 
 \medskip
-\noindent\textbf{Keywords:} same-source probability, value collision, bipartite configuration model, maximum-entropy ensemble, record linkage, entity resolution
+\noindent\textbf{Keywords:} same-source probability, value collision, bipartite configuration model, record linkage, entity resolution
 
 \vspace{0.2em}
 
 % ============================================================
 \section{Introduction}
-Many systems observe \emph{values} but not the \emph{entities} that produced them.
-Examples include repeated measurements of latent sources, anonymized logs, emissions from hidden actors, or sensors that return coarse labels.
-Even when a value repeats (a ``collision''), it may reflect either repeated emission from the same latent entity or emissions from different entities that share common values.
-The question is fundamental to entity resolution and record linkage, where practitioners have long known that rare values carry more evidential weight than common ones (modern linkage systems incorporate empirical term-frequency adjustments \cite{winkler1989b}), but a closed-form answer to \emph{which summary of entity heterogeneity controls the same-source probability} has been missing.
+Many systems record values but not the entities that produced them: anonymized logs, repeated measurements of hidden sources, sensors that return coarse labels.
+When a value repeats (a collision), the two observations may come from one entity, or from two entities that happen to share the value.
+Record linkage handles this with frequency adjustments that give rare values more weight than common ones \cite{winkler1989b}.
+Those adjustments are usually calibrated from data.
+Here we ask what can be said in closed form, and in particular which summary of entity heterogeneity the answer depends on.
 
-This paper considers a stylized but broadly applicable model: latent entities emit value labels with different intensities.
-The (unobserved) emission spectrum is encoded as a bipartite multigraph with integer edge multiplicities.
-A measurement draw samples an edge uniformly and returns the value label.
-We focus on the simplest nontrivial question: given two draws (with replacement), what is the posterior probability that they came from the same latent entity, especially conditioned on observing a value collision?
+The model is simple.
+Entities emit value labels with different intensities, encoded as a bipartite multigraph with integer edge multiplicities.
+A draw samples an edge uniformly and reveals only its value.
+For two draws with replacement, we want the probability that they came from the same entity given that their values agree.
 
-When the full emission graph is known, the posterior is computable exactly.
-The challenging regime is when the full graph is not known.
-We assume the observer can estimate the value-label marginal distribution (equivalently, value-side degrees up to scale) and that domain knowledge provides a summary of entity-side heterogeneity; here, the across-entity degree variance.
-We then:
-\begin{itemize}[leftmargin=*]
-\item introduce a maximum-entropy bipartite graph ensemble (configuration model) consistent with the observed value marginals,
-\item prove that the ensemble mean of the exact posterior given a collision is determined solely by the entity-degree second moment (variance),
-\item derive an analytic expression for the ensemble variance (uncertainty) across graphs,
-\item validate by exact enumeration in small toy examples, and
-\item demonstrate end-to-end performance: sampling ground-truth graphs, simulating measurements, estimating value marginals from finite data, and comparing the true posterior to the estimator's mean and uncertainty bands.
-\end{itemize}
+If the graph is known, this probability is an elementary ratio (Proposition~\ref{prop:known}).
+If it is not, we assume the observer knows the value marginals, the number of entities $n$, and the variance $\sigma^2$ of the entity degrees.
+Averaging over the bipartite configuration model with those margins gives a closed form (Theorem~\ref{thm:mean}) in which the entity degrees enter only through $\sigma^2$.
+The proof is a few lines of linearity of expectation over pairs of stubs.
+The ingredients are standard in random graph theory, and the bipartite entity--value structure is standard in Bayesian entity resolution \cite{steorts2016,sadinle2017}, but we have not found the result stated in this form in the linkage literature.
+Theorem~\ref{thm:var} gives the ensemble variance, which also involves a third-moment statistic of the degrees.
+Sections~\ref{sec:toy} and~\ref{sec:sigma} check both formulas by exact enumeration and by simulation, and Section~\ref{sec:worked} works through a synthetic example.
 
 % ============================================================
 \section{Related work}
 \label{sec:related}
 
-\paragraph{Record linkage and the Fellegi--Sunter model.}
-Fellegi and Sunter \cite{fellegi1969} cast record linkage as a likelihood-ratio test between a
-\emph{match} hypothesis (same source) and a \emph{non-match} hypothesis (different source),
-leading to the familiar $m$- and $u$-probabilities for field agreement:
-$m = P(\text{agree}\mid \text{match})$ and $u = P(\text{agree}\mid \text{non-match})$.
-In our setting with a single equality comparator, the ``agree'' event is exactly the collision event $\coll=\{V_1=V_2\}$.
-The Fellegi--Sunter posterior for an agreement,
+Fellegi and Sunter \cite{fellegi1969} cast record linkage as a likelihood-ratio test between a match hypothesis and a non-match hypothesis, with $m = P(\text{agree}\mid \text{match})$ and $u = P(\text{agree}\mid \text{non-match})$.
+With a single equality comparator, agreement is the collision event $\coll=\{V_1=V_2\}$, and the Fellegi--Sunter posterior
 \[
-P(\text{match}\mid \text{agree})=\frac{m\,\pi}{m\,\pi + u\,(1-\pi)},
+P(\text{match}\mid \text{agree})=\frac{m\,\pi}{m\,\pi + u\,(1-\pi)}
 \]
-maps directly to our target $\theta(C)=P(S\mid \coll)$, with prior $\pi=P(S)$.
-A key difference is that classical linkage frameworks typically treat $(m,u,\pi)$ as free parameters and
-estimate them from labeled data or via EM \cite{jaro1989,winkler2006};
-later statistical models refine the probabilistic foundations \cite{copas1990}.
-Here we instead start from a generative emission graph model, and derive $\theta(C)$ exactly when $C$ is known
-(Proposition~\ref{prop:known}), and in closed form \emph{in expectation} when $C$ is unknown under a
-maximum-entropy (configuration-model) ensemble (Theorem~\ref{thm:mean}).
+is our target $\theta(C)=P(S\mid \coll)$ with prior $\pi=P(S)$.
+In practice $(m,u,\pi)$ are estimated from labeled data or by EM \cite{jaro1989,winkler2006}.
+We instead derive them from a generative graph model; Section~\ref{sec:baselines} makes the correspondence explicit.
 
-\paragraph{Entity resolution and duplicate detection.}
-Entity resolution and duplicate detection aim to infer the full partition or matching structure among records,
-often leveraging multiple noisy fields and transitive/collective constraints.
-Surveys and textbooks in the database and data-mining communities emphasize the end-to-end ER pipeline,
-including blocking/indexing, similarity computation, and clustering/classification
-\cite{elmagarmid2007,hernandez1995,christen2012book,christen2012survey,getoor2012}.
-Collective ER models exploit relational structure and dependencies across decisions
-\cite{bhattacharya2007}.
-Recent Bayesian approaches place priors directly on the latent partition or bipartite matching
-\cite{steorts2016,sadinle2017}.
-These models work with bipartite graphs linking observations to latent entities (structurally the same object as our emission graph) but use them as scaffolding for MCMC inference on the linkage structure rather than deriving closed-form moments of the collision process.
-Our goal is complementary: a single scalar summary---the collision-conditioned same-source probability---derived analytically under a principled random-graph null (configuration model) consistent with observed value marginals.
-This scalar can be interpreted as the \emph{precision} of an equality-based blocking key:
-among colliding values, what fraction of collisions are truly same-source?
+Bayesian entity-resolution models place a prior on the partition of records, or on a bipartite matching between records and latent entities, and infer the full linkage structure by MCMC \cite{steorts2016,sadinle2017}; see \cite{christen2012book} for the wider pipeline.
+Our target is narrower: one scalar, which can be read as the precision of an equality-based blocking key.
 
-\paragraph{Collision probabilities, concentration, and the ``birthday'' phenomenon.}
-The probability that two draws from a discrete distribution collide is the classical birthday problem and is
-closely related to concentration indices such as Simpson's concentration (and the Herfindahl index)
-\cite{simpson1949,flajolet1992birthday}.
-Our setting introduces a second layer: values are generated via an unobserved bipartite emission structure,
-so the same-source probability \emph{given} a collision depends on both value-side and entity-side heterogeneity.
-Under the configuration-model ensemble, we show that the ensemble mean of this conditional probability depends
-on the entity side only through the degree second moment (Theorem~\ref{thm:mean}).
-
-\paragraph{Privacy and disclosure risk.}
-Collisions of quasi-identifier values are central to disclosure risk: if a released key value is rare or unique,
-it can enable re-identification \cite{sweeney2002}, and uniqueness of partial identifiers has been quantified in several domains.
-De-anonymization attacks show that sparse/high-dimensional keys can be re-linked to individuals even without explicit identifiers
-\cite{narayanan2008}.
-Our $\theta(C)=P(S\mid \coll)$ addresses a complementary question to group-size metrics such as $k$-anonymity:
-\emph{given that a released key value repeats, how likely is it that the repetition is due to the same individual/source rather than different individuals sharing the key?}
-This provides an interpretable ``collision informativeness'' statistic that can be used for debugging linkage pipelines or
-for characterizing match risk under repeated values.
+The probability that two draws from a discrete distribution collide is the birthday problem, and it equals Simpson's concentration index \cite{simpson1949,flajolet1992birthday}.
+Our setting adds a second layer, because values are generated through an unobserved entity--value structure.
+The same quantity is relevant to disclosure risk: $k$-anonymity \cite{sweeney2002} measures how many individuals share a key value, while $\theta$ measures how often a repeated key value reflects the same individual.
 
 % ============================================================
 \section{Model and exact posteriors when the graph is known}
@@ -168,7 +129,6 @@ We interpret $T$ as the total number of edge ``stubs'' (total emission mass).
 
 \subsection{Measurement draws}
 A single measurement draw samples one edge uniformly at random from the multigraph and returns the value label endpoint.
-Equivalently: sample an entity-value edge uniformly, observe only the value endpoint.
 Consider two draws with replacement.
 Let $E_1,E_2\in\{e_1,\dots,e_n\}$ be the latent emitting entities and $V_1,V_2\in\{v_1,\dots,v_m\}$ the observed values.
 Define events:
@@ -228,7 +188,7 @@ A measurement draw samples one edge uniformly at random and returns the value en
 \end{figure}
 
 \subsection{Exact posteriors for a known incidence matrix}
-The following identities are elementary but form the foundation for the unknown-graph analysis.
+The following identities are elementary.
 
 \begin{proposition}[Known-graph posteriors]
 \label{prop:known}
@@ -289,60 +249,32 @@ N(C) := \sum_{i,a} c_{ia}^2,
 \qquad
 D := \sum_{a} o_a^2.
 \]
-When $C$ is unknown, $\theta(C)$ becomes a random variable over plausible graphs.
+When $C$ is unknown, $\theta(C)$ is a random variable over graphs.
 
 % ============================================================
-\section{Unknown-graph regime and maximum-entropy graph ensemble}
+\section{Unknown graph: the configuration-model ensemble}
 
 \subsection{Observer information}
-In the unknown-graph regime, the observer does not know $C$ (and typically does not know $\ell$).
-We assume the observer knows:
-\begin{itemize}[leftmargin=*]
-\item the number of \emph{active emitters} $n$ (entities that exist and emit),
-\item the value-side degrees $o=(o_1,\dots,o_m)$ (or equivalently the marginal distribution $P(V=v_a)=o_a/T$),
-\item and a domain-knowledge parameter describing entity heterogeneity: the across-entity degree variance $\sigma^2$.
-\end{itemize}
-For active emitters, we assume $\ell_i\ge 1$ for all $i$, hence $T\ge n$.
+The observer does not know $C$ or $\ell$.
+We assume the observer knows the number of entities $n$, the value degrees $o=(o_1,\dots,o_m)$ (equivalently the marginal distribution $P(V=v_a)=o_a/T$), and the variance $\sigma^2$ of the entity degrees.
+Every entity emits at least once, so $\ell_i\ge 1$ for all $i$ and $T\ge n$.
 
 Let
 \[
 \mu := \frac{1}{n}\sum_{i=1}^n \ell_i = \frac{T}{n},
 \qquad
-\sigma^2 := \frac{1}{n}\sum_{i=1}^n (\ell_i-\mu)^2.
+\sigma^2 := \frac{1}{n}\sum_{i=1}^n (\ell_i-\mu)^2,
 \]
-Then the second moment is fixed:
-\[
-\sum_{i=1}^n \ell_i^2 = n(\mu^2+\sigma^2) = \frac{T^2}{n} + n\sigma^2.
-\]
-Define the normalized concentration statistic (Simpson concentration of the entity weights $\ell_i/T$) \cite{simpson1949}:
+so that $\sum_i \ell_i^2 = T^2/n + n\sigma^2$.
+The Simpson concentration \cite{simpson1949} of the entity weights $\ell_i/T$ is
 \[
 \alpha := \sum_{i=1}^n \left(\frac{\ell_i}{T}\right)^2
 =
-\frac{\sum_i \ell_i^2}{T^2}
-=
-\boxed{
 \frac{1}{n} + \frac{n\sigma^2}{T^2}.
-}
 \]
+Each draw selects entity $i$ with probability $\ell_i/T$, independently, so $\alpha=P(S)$ is the unconditional same-source probability.
 
-\paragraph{Sanity check: \texorpdfstring{$\alpha$}{alpha} is the unconditional same-source probability.}
-Before conditioning on collisions, $\alpha$ already has a direct probabilistic meaning.
-\begin{proposition}[Sanity check: unconditional same-source probability]
-\label{prop:sanity}
-Under the measurement model with replacement,
-\[
-\boxed{
-P(S) = \sum_{i=1}^n \left(\frac{\ell_i}{T}\right)^2 = \alpha.
-}
-\]
-\end{proposition}
-\begin{proof}
-Each draw selects entity $i$ with probability $\ell_i/T$, independently across draws, hence
-$P(S)=\sum_i (\ell_i/T)^2=\alpha$.
-\end{proof}
-
-\subsection{Maximum-entropy conditional model: bipartite configuration model}
-To obtain a distribution over unknown graphs, we adopt a conditional model commonly called the bipartite configuration model.
+\subsection{Bipartite configuration model}
 \begin{definition}[Bipartite configuration model]
 Fix degree sequences $\ell=(\ell_1,\dots,\ell_n)$ and $o=(o_1,\dots,o_m)$ with $\sum_i\ell_i=\sum_a o_a=T$.
 Create $\ell_i$ stubs on entity $i$ and $o_a$ stubs on value $a$.
@@ -350,32 +282,20 @@ Match all stubs uniformly at random among all perfect matchings.
 The induced random contingency table $C=(c_{ia})$ is a bipartite multigraph with those degrees.
 \end{definition}
 
-\paragraph{Maximum-entropy clarification (microcanonical on matchings).}
-When we say ``maximum entropy'' in this paper, we mean the following precise statement:
-\emph{conditional on the hard constraints imposed by the degree sequences} (i.e., the specified multisets of stubs on each side), we place the \emph{uniform} distribution on the finite set of perfect stub matchings (microstates).
-This is the maximum Shannon entropy distribution over matchings subject to those hard constraints, and it induces (via many-to-one mapping) a \emph{non-uniform} distribution over contingency tables $C$.
-This is the standard configuration-model ensemble for graphs with fixed degrees; see, e.g., \cite{jaynes1957,parknewman2004,garlaschelli2008,fosdick2018configuring,newman2010networks}.
-
-It implies a probability mass function on tables:
+This is the uniform distribution on perfect matchings of the stubs, which is the maximum-entropy distribution on matchings given the degree sequences \cite{jaynes1957,fosdick2018configuring,newman2010networks}.
+Several matchings give the same table, so the induced distribution on tables is not uniform \cite{diaconisgangolli1995}:
 \[
-P(C\mid \ell,o) \propto \frac{1}{\prod_{i,a} c_{ia}!},
+P(C\mid \ell,o) \propto \frac{1}{\prod_{i,a} c_{ia}!}.
 \]
-because many stub matchings correspond to the same matrix $C$
-(see, e.g., \cite{fosdick2018configuring,diaconisgangolli1995}).
-
-\paragraph{What ``mean over all graphs'' means here.}
-All expectations in this paper are taken with respect to the configuration-model distribution (uniform stub matchings), not a uniform distribution over adjacency matrices and not an adversarial/worst-case model.
+All expectations below are taken with respect to this distribution.
 
 % ============================================================
-\section{Main result: a variance-only point estimator equals the ensemble mean}
+\section{Ensemble mean}
 
-The exact posterior given a collision is $\theta(C)=N(C)/D$, with $D=\sum_a o_a^2$ fixed given $o$.
-So to compute $\E[\theta(C)\mid \ell,o]$ it suffices to compute $\E[N(C)\mid \ell,o]$.
+Since $\theta(C)=N(C)/D$ and $D=\sum_a o_a^2$ is fixed given $o$, it suffices to compute $\E[N(C)\mid \ell,o]$.
 
-\subsection{Collision probabilities without replacement}
-A key quantity under uniform stub matching is the probability that \emph{two distinct value stubs} share a label.
 Define the falling factorial $\fall{x}{k} := x(x-1)\cdots(x-k+1)$.
-Then (for $T\ge 2$)
+Under uniform stub matching, the probability that two distinct value stubs carry the same label is (for $T\ge 2$)
 \[
 p_2 := P(A_1=A_2)
 =
@@ -385,61 +305,42 @@ p_2 := P(A_1=A_2)
 =
 \frac{D-T}{T(T-1)}.
 \]
-(We emphasize: $p_2$ is \emph{without replacement} on stubs. It differs from the with-replacement collision probability $p_{\text{coll}}=\sum_a (o_a/T)^2 = D/T^2$.)
-
-Define the entity-side ordered-pair count:
+This is a without-replacement probability on stubs and differs from the with-replacement collision probability $p_{\rm coll}=\sum_a (o_a/T)^2 = D/T^2$.
+On the entity side, let
 \[
-M_2 := \sum_{i=1}^n \fall{\ell_i}{2} = \sum_i \ell_i(\ell_i-1).
+M_2 := \sum_{i=1}^n \fall{\ell_i}{2} = \sum_i \ell_i^2 - T = T^2\alpha - T
 \]
-Note $M_2 = \sum_i \ell_i^2 - T = T^2\alpha - T$.
+be the number of ordered pairs of distinct stubs on the same entity.
 
-\begin{theorem}[Ensemble mean depends only on $\alpha$ (degree variance)]
+\begin{theorem}[Ensemble mean]
 \label{thm:mean}
 Under the bipartite configuration model,
 \[
 \boxed{
 \E[\theta(C)\mid \ell,o]
 =
-\frac{T + M_2\,p_2}{D}.
-}
-\]
-Equivalently, using $\alpha = \sum_i(\ell_i/T)^2$,
-\[
-\boxed{
-\E[\theta(C)\mid o,\alpha]
+\frac{T + M_2\,p_2}{D}
 =
-\frac{T + (T^2\alpha - T)\,p_2}{D},
-\qquad
-p_2=\frac{D-T}{T(T-1)}.
+\frac{T + (T^2\alpha - T)\,p_2}{D}.
 }
 \]
-If the observer specifies the degree variance $\sigma^2$ (hence $\alpha = \frac{1}{n}+\frac{n\sigma^2}{T^2}$), this yields a closed-form point estimator using only $(o,n,\sigma^2)$.
+In particular the mean depends on $\ell$ only through $\alpha = \frac{1}{n}+\frac{n\sigma^2}{T^2}$, and can be computed from $(o,n,\sigma^2)$.
 \end{theorem}
 
-\paragraph{Interpretation (model-based estimator).}
-For fixed value marginals $o$ and fixed entity-degree second moment (equivalently fixed $\sigma^2$), the configuration-model ensemble mean of the \emph{exact} posterior $\theta(C)=P(S\mid \coll)$ is uniquely determined.
-The variance-based estimator is therefore not an ad hoc approximation but exactly the ensemble mean under the uniform-stub-matching (maximum-entropy-over-matchings) graph model.
-When real emission graphs deviate from the configuration model (e.g., entity--value affinities or block structure), the estimator should be viewed as a principled degree-constrained baseline.
+The proof (Appendix~\ref{app:meanproof}) writes $N(C)=T+\sum_{i,a} c_{ia}(c_{ia}-1)$ and reads the second term as the number of ordered pairs of stubs on the same entity that receive the same value label; each such pair does so with probability $p_2$.
+The estimate costs $O(m)$ to compute.
 
-\paragraph{Computation.}
-Computing the estimator requires only $T=\sum_a o_a$, $D=\sum_a o_a^2$, and $\alpha$.
-This is $O(m)$ time.
-
-\paragraph{Proof sketch.}
-Write $N(C)=\sum_{i,a} c_{ia}^2 = T + \sum_{i,a} c_{ia}(c_{ia}-1)$ and interpret the second term as the number of ordered within-entity stub pairs that collide on value label; each such pair collides with probability $p_2$ under uniform matching.
-A complete proof is given in Appendix~\ref{app:meanproof}.
+Theorem~\ref{thm:mean} is exact for the ensemble.
+If the real graph has structure beyond its degrees, such as entities that favor particular values, $\theta(C)$ can differ from the ensemble mean, and the estimate should be read as a degree-only baseline.
 
 % ============================================================
-\section{Uncertainty across graphs: analytic variance under the configuration model}
+\section{Ensemble variance}
 
-The estimator in Theorem~\ref{thm:mean} is an ensemble mean.
-In many applications we also want uncertainty: how much can the exact $\theta(C)$ fluctuate across graphs consistent with the same marginals?
-
-Because $D$ is fixed given $o$,
+Theorem~\ref{thm:mean} gives a mean.
+To see how much $\theta(C)$ varies across graphs with the same margins, note that $D$ is fixed given $o$, so
 \[
 \Var(\theta(C)\mid \ell,o) = \frac{\Var(N(C)\mid \ell,o)}{D^2}.
 \]
-We derive $\Var(N(C)\mid \ell,o)$ by expanding second moments of within-entity collision indicators.
 
 \subsection{Additional value-side probabilities}
 For three distinct value stubs sampled without replacement (for $T\ge 3$),
@@ -463,13 +364,12 @@ p_{22} = \frac{F_4 + (F_2^2 - F_{22})}{\fall{T}{4}}.
 }
 \]
 
-\subsection{An extra entity-degree moment appears}
-Define the entity-side ordered-triple count:
+\subsection{A third-moment statistic}
+Define the entity-side ordered-triple count
 \[
 M_3 := \sum_{i=1}^n \fall{\ell_i}{3} = \sum_i \ell_i(\ell_i-1)(\ell_i-2).
 \]
-Unlike $M_2$, $M_3$ is \emph{not} determined by $\sigma^2$ alone (it depends on a third moment / skewness of the degree sequence).
-So: the mean of $\theta(C)$ is variance-only; the variance of $\theta(C)$ requires one additional degree-shape statistic (or a model for $\ell$).
+Unlike $M_2$, $M_3$ is not determined by $\sigma^2$; it depends on the third moment of the degree sequence.
 
 \begin{theorem}[Ensemble variance conditional on $(\ell,o)$]
 \label{thm:var}
@@ -487,23 +387,18 @@ So: the mean of $\theta(C)$ is variance-only; the variance of $\theta(C)$ requir
 \end{equation*}
 \end{theorem}
 
-\paragraph{How to use Theorem~\ref{thm:var} in the variance-only regime.}
-If only $\sigma^2$ is specified, then $M_2$ is fixed but $M_3$ is not.
-In practice, there are two options:
-\begin{itemize}[leftmargin=*]
-\item \textbf{Monte Carlo uncertainty bands (recommended):} Choose a simple degree-shape model for $\ell$ consistent with $(T,n,\sigma^2)$, sample $\ell$, then sample $C$ via stub matching, compute $\theta(C)$, and report empirical quantiles.
-\item \textbf{Add one extra knob:} Specify $M_3$ (or an equivalent skewness parameter) as an additional domain-knowledge input. Then Theorem~\ref{thm:var} gives analytic error bars in $O(m)$ time.
-\end{itemize}
-A proof is given in Appendix~\ref{app:varproof}.
+If only $\sigma^2$ is specified, $M_2$ is fixed but $M_3$ is not.
+One can supply $M_3$ as a further input, in which case Theorem~\ref{thm:var} gives error bars in $O(m)$ time, or choose a model for $\ell$ consistent with $(T,n,\sigma^2)$ and compute Monte Carlo bands (Algorithm~\ref{alg:mc}).
+The proof is in Appendix~\ref{app:varproof}.
 
 % ============================================================
 \section{Implementation recipes}
 
 \subsection{Point estimator from \texorpdfstring{$(o,n,\sigma^2)$}{(o, n, sigma-squared)}}
-Algorithm~\ref{alg:mean} computes the variance-only point estimate (ensemble mean).
+Algorithm~\ref{alg:mean} computes the point estimate of Theorem~\ref{thm:mean}.
 
 \begin{algorithm}[htbp]
-\caption{Variance-only point estimate of $P(S\mid \coll)$ (ensemble mean)}
+\caption{Point estimate of $P(S\mid \coll)$ (ensemble mean)}
 \label{alg:mean}
 \begin{algorithmic}[1]
 \Require value degrees $o_1,\dots,o_m$; number of entities $n$; assumed degree variance $\sigma^2$
@@ -519,9 +414,10 @@ Algorithm~\ref{alg:mean} computes the variance-only point estimate (ensemble mea
 \end{algorithm}
 
 \subsection{Uncertainty bands by Monte Carlo}
-Algorithm~\ref{alg:mc} describes a practical uncertainty procedure.
-It requires choosing a degree-shape model for $\ell$ consistent with $(T,n,\sigma^2)$.
-For the toy experiments we simply fix $\ell$ exactly; for larger demos we recommend either (i) a simple two-level construction or (ii) a parametric prior (e.g., a Dirichlet--multinomial / compound-multinomial model \cite{mosimann1962,minka2000}) that can be tuned to match $\sigma^2$.
+Algorithm~\ref{alg:mc} gives Monte Carlo bands.
+It requires a model for $\ell$ consistent with $(T,n,\sigma^2)$.
+In the toy experiments $\ell$ is fixed exactly; the larger simulations use a two-level construction.
+A Dirichlet--multinomial model \cite{mosimann1962,minka2000} tuned to match $\sigma^2$ is another option.
 
 \begin{algorithm}[htbp]
 \caption{Monte Carlo distribution of $\theta(C)$ for uncertainty bands}
@@ -540,67 +436,51 @@ For the toy experiments we simply fix $\ell$ exactly; for larger demos we recomm
 \end{algorithm}
 
 % ============================================================
-\section{Baselines and connection to Fellegi--Sunter}
+\section{Baselines and the Fellegi--Sunter correspondence}
 \label{sec:baselines}
 
-To understand what the variance-informed estimator (Theorem~\ref{thm:mean}) provides beyond simpler alternatives,
-we define several baselines and make the Fellegi--Sunter correspondence explicit.
-
-\paragraph{Notation.}
-Let $\alpha = P(S)$ denote the unconditional same-source probability (Proposition~\ref{prop:sanity}),
-and let $p_{\rm coll} := P(\coll) = D/T^2$ be the with-replacement collision probability.
-
-\paragraph{Baseline 0 (prior only).}
-Ignoring collisions entirely gives
+\subsection{Prior}
+Ignoring the collision gives the prior $\alpha=P(S)$.
+A short calculation from Theorem~\ref{thm:mean} gives the gain from conditioning on a collision:
 \[
-\widehat\theta_{\rm prior} := P(S) = \alpha.
+\E[\theta(C)\mid o,\alpha]-\alpha
+=
+\frac{(1-\alpha)\,(T^2-D)}{(T-1)\,D}\;\ge\;0 .
 \]
-In Fellegi--Sunter terms, this corresponds to $m = u$ (collision rates equal under match and non-match), so the posterior equals the prior.
-This baseline sets the floor: any estimator that conditions on collisions should exceed $\alpha$.
+Figures~\ref{fig:sigma-sweep} and~\ref{fig:worked-example} plot $\alpha$ alongside the estimate; the vertical gap is this quantity.
 
-\paragraph{Baseline 1 (uniform-entity degrees).}
-Setting $\sigma^2 = \sigma^2_{\min}$ (degrees as equal as possible) and applying Algorithm~\ref{alg:mean} yields
-$\widehat\theta_{\rm unif}$.
-This quantifies what the value marginals alone imply when entity activity is assumed homogeneous.
-It corresponds to the leftmost point of the Theorem~\ref{thm:mean} sensitivity curve (e.g., Figures~\ref{fig:sigma-sweep} and~\ref{fig:worked-example}).
+\subsection{Uniform degrees}
+Setting $\sigma^2=\sigma^2_{\min}$ (Section~\ref{sec:sigma}) in Algorithm~\ref{alg:mean} gives the estimate for entities that are as equal as possible.
+It is the leftmost point of the curves in Figures~\ref{fig:sigma-sweep} and~\ref{fig:worked-example}.
 
-\paragraph{Deterministic-emission upper bound.}
-At the opposite extreme, suppose each entity emits exactly one value label (deterministic emission: $P(\coll\mid S)=1$).
-Because $\sum_a c_{ia}^2 \le \bigl(\sum_a c_{ia}\bigr)^2 = \ell_i^2$ for any entity~$i$,
-with equality iff entity~$i$ maps to a single value, we obtain
-$N(C) = \sum_{i,a} c_{ia}^2 \le \sum_i \ell_i^2 = T^2\alpha$, hence
+\subsection{Deterministic-emission upper bound}
+Because $\sum_a c_{ia}^2 \le \bigl(\sum_a c_{ia}\bigr)^2 = \ell_i^2$, with equality if and only if entity~$i$ emits a single value,
+$N(C) \le \sum_i \ell_i^2 = T^2\alpha$ and hence
 \[
 \theta(C) = \frac{N(C)}{D} \;\le\; \frac{T^2\alpha}{D} = \frac{\alpha}{p_{\rm coll}}
-=: \widehat\theta_{\rm det}.
 \]
-This is a genuine upper bound on $\theta(C)$ for all graphs with entity-degree concentration~$\alpha$.
-It is informative when $\alpha < p_{\rm coll}$ (entities less concentrated than values); when $\alpha \ge p_{\rm coll}$ the bound exceeds~$1$ and is vacuous.
+for every graph with entity concentration~$\alpha$, where $p_{\rm coll}=D/T^2$.
+The bound is informative when $\alpha < p_{\rm coll}$ and vacuous otherwise.
 
-\paragraph{Fellegi--Sunter parameterization.}
-In the one-field case, the Fellegi--Sunter posterior is
+\subsection{Fellegi--Sunter parameters}
+In the one-field case the Fellegi--Sunter posterior is
 $P(S\mid \coll)=m\alpha/(m\alpha + u(1-\alpha))$,
-where $m=P(\coll\mid S)$ and $u=P(\coll\mid \bar S)$.
-When $C$ is known, these can be written explicitly as
+with $m=P(\coll\mid S)$ and $u=P(\coll\mid \bar S)$.
+For a known graph,
 \[
 m(C)=\frac{N(C)}{T^2\alpha}, \qquad
 u(C)=\frac{D-N(C)}{T^2(1-\alpha)},
 \]
-and the resulting posterior simplifies to $\theta(C)=N(C)/D$, recovering Proposition~\ref{prop:known}.
-Our estimator supplies an analytic, model-based prediction of this posterior when $C$ is unknown.
-
-\paragraph{Visual comparison.}
-Figures~\ref{fig:sigma-sweep} and~\ref{fig:worked-example} overlay the prior $\alpha(\sigma^2)$ curve alongside the Theorem~\ref{thm:mean} estimate.
-The vertical gap between the two curves is the ``collision lift,'' i.e., the additional information gained by conditioning on a value collision at each heterogeneity level.
+and the posterior reduces to $\theta(C)=N(C)/D$, as in Proposition~\ref{prop:known}.
+Theorem~\ref{thm:mean} supplies the expected value of this posterior when $C$ is unknown.
 
 % ============================================================
-\section{Toy experiments: exact enumeration validation}
+\section{Exact enumeration in small cases}
 \label{sec:toy}
 
-This section validates Theorems~\ref{thm:mean}--\ref{thm:var} by exact enumeration of all feasible incidence matrices $C$ in small cases.
+We check Theorems~\ref{thm:mean} and~\ref{thm:var} by exact enumeration of all feasible incidence matrices $C$ in small cases.
 For fixed margins $(\ell,o)$, each table $C$ receives weight proportional to $1/\prod_{i,a} c_{ia}!$ (the configuration-model probability induced by uniform stub matchings).
-For general background on sampling/enumerating contingency tables with fixed margins, see, e.g.,
-\cite{diaconisgangolli1995,diaconis1998algebraic,dyer1997,chen2005smc,patefield1981}.
-
+For background on contingency tables with fixed margins see \cite{diaconisgangolli1995,patefield1981}.
 
 \subsection{Toy set A: \texorpdfstring{$n=3$, $m=3$, $o=(4,4,4)$}{n=3, m=3, o=(4,4,4)}}
 Here $T=12$ and $D=\sum_a o_a^2 = 48$.
@@ -662,12 +542,12 @@ $0.5833$ & $0.14026$ & & \\
 \centering
 \caption{Exact distribution of $\theta(C)$ for Example A3: $o=(4,4,4)$, $\ell=(10,1,1)$.}
 \label{tab:toy-A3}
-\begin{tabular}{@{}lll@{}}
+\begin{tabular}{@{}ll@{}}
 \toprule
-$\theta$ & Probability & Notes\\
+$\theta$ & Probability\\
 \midrule
-$0.7500$ & $0.72727$ & most mass\\
-$0.7917$ & $0.27273$ & remainder\\
+$0.7500$ & $0.72727$\\
+$0.7917$ & $0.27273$\\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -690,7 +570,6 @@ $0.3889$ & $0.33939$ & $0.5556$ & $0.00606$\\
 \end{tabular}
 \end{table}
 
-
 \begin{figure}[htbp]
 \centering
 \includegraphics[width=\linewidth]{code/fig_toyA_hist.pdf}
@@ -709,59 +588,27 @@ Dashed line: ensemble mean; dotted line: $\sigma^2$-only estimate (Theorem~\ref{
 \end{figure}
 
 % ============================================================
-\section{Choosing the entity-degree variance in practice}
+\section{Sensitivity to the degree variance and simulation checks}
 \label{sec:sigma}
 
-The estimator requires $\sigma^2$ (equivalently $\alpha$), which encodes heterogeneity of emission volume across entities.
-
-\paragraph{Feasible range (active emitters).}
-Because $\ell_i\ge 1$ and $\sum_i \ell_i=T$, not all $\sigma^2$ are possible.
-Let $T=qn+r$ with $0\le r<n$.
-Then:
+\subsection{Feasible range}
+Because $\ell_i\ge 1$ and $\sum_i \ell_i=T$, not every $\sigma^2$ is possible.
+Write $T=qn+r$ with $0\le r<n$.
+Then
 \[
-\sigma^2_{\min} = \frac{r(n-r)}{n^2}
-\quad\text{(degrees as equal as possible, by a standard exchange argument)},
+\sigma^2_{\min} = \frac{r(n-r)}{n^2},
+\qquad
+\sigma^2_{\max} = \frac{(n-1)(T-n)^2}{n^2},
 \]
-\[
-\sigma^2_{\max} = \frac{(n-1)(T-n)^2}{n^2}
-\quad\text{(one dominant emitter, all others at 1)}.
-\]
+attained by degrees that are as equal as possible and by one dominant emitter with all others at degree~1, respectively.
 
-\paragraph{How to set \texorpdfstring{$\sigma^2$}{sigma-squared} in practice.}
-The primary recommendation is to set $\sigma^2$ from domain knowledge about the emission process, then verify robustness with a sensitivity sweep.
+\subsection{Sweeping \texorpdfstring{$\sigma^2$}{sigma-squared}}
+The variance is an input and has to come from outside the value counts: from domain knowledge, from an aggregate report, or from a period in which identifiers were available.
+By Theorem~\ref{thm:mean}, $\widehat\theta$ is linear and increasing in $\sigma^2$, so a sweep over the plausible range shows directly how much a conclusion depends on it.
 
-\smallskip\noindent\textbf{Domain elicitation (recommended).}
-In many entity-resolution settings the analyst already knows, at least qualitatively, how heterogeneous emission volumes are.
-For example, consider linking records on first names, where each person (entity) may appear under one or several given names (values).
-Census and administrative data consistently show that most individuals use a single first name while a smaller fraction use two or more (due to cultural naming conventions, nicknames, or legal name changes).
-This skewed-but-bounded pattern implies a moderate $\sigma^2$: well above the uniform baseline $\sigma^2\approx 0$, but far below the ``one dominant emitter'' extreme.
-Translating even this rough qualitative knowledge into a plausible range for $\sigma^2$ is typically sufficient, because $\widehat\theta$ varies smoothly and monotonically in $\sigma^2$.
-
-\smallskip\noindent\textbf{Variance-only sufficiency.}
-Theorem~\ref{thm:mean} implies that $\widehat\theta$ depends on the entity-degree sequence $\ell$ only through $\sigma^2$: two degree sequences with different shapes but the same variance yield the same point estimate.
-Figure~\ref{fig:ell-shapes} verifies this empirically.
-Three hand-constructed $\ell$ vectors---spread, moderate, and peaked---all have $\sigma^2=36$ but very different higher moments ($M_3$ ranges from $16\,920$ to $22\,680$).
-The MC distributions of $\theta(C)$ all centre on the same Theorem~\ref{thm:mean} estimate (dashed line).
-The spread of each histogram differs (consistent with the $M_3$-dependence in Theorem~\ref{thm:var}), but the mean is invariant.
-This means the analyst need only specify a single scalar, not the full shape of $\ell$.
-
-\begin{figure}[htbp]
-\centering
-\includegraphics[width=0.75\linewidth]{code/fig_ell_shapes.pdf}
-\caption{Three $\ell$ vectors with the same $\sigma^2=36$ but different shapes ($n=10$, $T=100$, uniform~$o$).
-All three MC distributions centre on the Theorem~\ref{thm:mean} estimate (dashed), confirming that the mean depends on $\ell$ only through~$\sigma^2$.}
-\label{fig:ell-shapes}
-\end{figure}
-
-\smallskip\noindent\textbf{Sensitivity analysis (robustness check).}
-Given variance-only sufficiency, a sweep of $\widehat\theta$ over the feasible $\sigma^2$ interval fully characterises sensitivity.
-The mapping $\sigma^2\mapsto\widehat\theta$ is monotone increasing, so a single plot immediately shows whether the conclusion depends on the heterogeneity assumption.
-
-Figure~\ref{fig:sigma-sweep} demonstrates this for $n=20$, $m=15$, $T=200$ with two value marginals (uniform and Zipf-skewed).
-The Theorem~\ref{thm:mean} curve (solid) sits inside the MC 5th--95th percentile band across the entire feasible range, confirming the formula at scale.
-In both panels $\widehat\theta$ spans roughly $0.1$--$0.9$ over the full interval.
-If domain knowledge places $\sigma^2$ in a narrow subinterval, the corresponding vertical slice gives tight bounds and the conclusion is robust.
-If the plausible range maps to a wide band of $\widehat\theta$, the heterogeneity assumption matters and must be justified.
+Figure~\ref{fig:sigma-sweep} shows the sweep for $n=20$, $m=15$, $T=200$ with uniform and Zipf-skewed value marginals.
+The Theorem~\ref{thm:mean} line lies inside the Monte Carlo 5th--95th percentile band over the whole feasible range.
+In both panels $\widehat\theta$ runs from roughly $0.1$ to $0.8$, so in this example the heterogeneity assumption matters a great deal.
 
 \begin{figure}[htbp]
 \centering
@@ -772,26 +619,27 @@ Solid line: Theorem~\ref{thm:mean}; shaded band: MC 5th--95th percentile ($B=500
 \label{fig:sigma-sweep}
 \end{figure}
 
-\smallskip\noindent\textbf{Finite-sample estimation of value marginals.}
-The preceding experiments assume that the value-degree vector $o$ is known exactly.
-In practice, $o$ (equivalently, the marginal distribution $P(V{=}v_a)=o_a/T$) must be estimated from observed measurements.
-To evaluate the impact of this estimation step, we run an end-to-end pipeline:
-\begin{enumerate}[leftmargin=*]
-\item Sample a ground-truth graph $C^*$ from the configuration model with specified $\ell$ and $o$.
-\item Simulate $N_{\rm obs}$ single measurement draws from $C^*$ (each draw samples one edge uniformly and returns the value endpoint; the entity endpoint is latent and unobserved).
-\item From the $N_{\rm obs}$ observed values, estimate the value-degree vector $\hat o$ by scaling empirical frequencies to the known total $T$.
-\item Feed $(\hat o, n, \sigma^2)$ into the Theorem~\ref{thm:mean} estimator to obtain $\widehat\theta(\hat o)$.
-\item Compare $\widehat\theta(\hat o)$ to both the oracle estimate $\widehat\theta(o)$ (which uses the true marginals) and the exact posterior $\theta(C^*)$ computed from the known graph.
-\end{enumerate}
+\subsection{Dependence on the shape of \texorpdfstring{$\ell$}{l}}
+Theorem~\ref{thm:mean} says that two degree sequences with the same variance give the same mean.
+Figure~\ref{fig:ell-shapes} checks this with three sequences that share $\sigma^2=36$ ($n=10$, $T=100$) but have $M_3$ ranging from $16\,920$ to $22\,680$.
+The Monte Carlo distributions have different spreads, as Theorem~\ref{thm:var} predicts, and the same mean.
 
-Figure~\ref{fig:demo-convergence} shows the result for three heterogeneity levels ($\sigma^2 = 0$, moderate, and high) using $n=20$, $m=15$, $T=200$ with uniform value marginals.
-In each panel the blue curve and band show the median and 10th--90th percentile of $\widehat\theta(\hat o)$ over $R=300$ independent measurement simulations at each sample size $N_{\rm obs}$.
-As $N_{\rm obs}$ grows, this band collapses onto the green dashed oracle line (the Theorem~\ref{thm:mean} estimate with true $o$), confirming that the finite-sample estimation error vanishes.
-Convergence is effectively complete by $N_{\rm obs}\approx 500$--$1\,000$.
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.75\linewidth]{code/fig_ell_shapes.pdf}
+\caption{Three $\ell$ vectors with the same $\sigma^2=36$ but different shapes ($n=10$, $T=100$, uniform~$o$).
+All three Monte Carlo distributions center on the Theorem~\ref{thm:mean} estimate (dashed), confirming that the mean depends on $\ell$ only through~$\sigma^2$.}
+\label{fig:ell-shapes}
+\end{figure}
 
-The red horizontal line marks the exact $\theta(C^*)$ for one specific ground-truth graph; the thin red lines show $\theta$ for eight additional sampled graphs.
-All of these fall within the grey $\pm 1\,$sd ensemble band (Theorem~\ref{thm:var}), illustrating that the analytic uncertainty captures the graph-to-graph variation.
-The gap between the oracle (green dashed) and any individual $\theta(C^*)$ (red) is the irreducible ensemble uncertainty: the estimator targets the ensemble mean, not the realization-specific posterior.
+\subsection{Estimated value marginals}
+The results above take $o$ as known.
+To see the effect of estimating it, we sample a graph $C^*$ from the configuration model, simulate $N_{\rm obs}$ draws from it, estimate $\hat o$ by scaling the empirical value frequencies to the known total $T$, and compare $\widehat\theta(\hat o)$ with the oracle $\widehat\theta(o)$ and with the exact $\theta(C^*)$.
+
+Figure~\ref{fig:demo-convergence} shows three heterogeneity levels with $n=20$, $m=15$, $T=200$ and uniform value marginals, using $R=300$ repetitions at each sample size.
+The plug-in estimate settles onto the oracle value by about $500$ to $1\,000$ draws.
+The exact $\theta(C^*)$ for the fixed graph and for eight other sampled graphs lies within or close to the $\pm 1$~sd band of Theorem~\ref{thm:var}.
+The remaining gap between the oracle and any single $\theta(C^*)$ is the spread of the ensemble: the estimator targets the ensemble mean, not the value for a particular graph.
 
 \begin{figure}[htbp]
 \centering
@@ -805,15 +653,12 @@ Grey band: $\pm 1\,$sd from Theorem~\ref{thm:var}.}
 \label{fig:demo-convergence}
 \end{figure}
 
-\smallskip\noindent\textbf{Direct measurement-model validation.}
-As an additional check, we validate the measurement model end-to-end by simulating draw \emph{pairs} from a known graph $C^*$ and computing the empirical same-source rate among collisions.
-For each pair, we draw two edges independently and uniformly from $C^*$, observe both the value endpoints (to detect a collision) and the entity endpoints (to check same-source status, which would be latent in practice but is available in simulation).
-The empirical estimator is
+\subsection{Check of the measurement model}
+As a check on Proposition~\ref{prop:known}, we simulate $200\,000$ pairs of draws from a known graph and compute the fraction of colliding pairs that share an entity,
 \[
 \hat\theta_{\rm pairs} = \frac{\#\{\text{pairs with collision and same source}\}}{\#\{\text{pairs with collision}\}}.
 \]
-Figure~\ref{fig:demo-empirical} shows $\hat\theta_{\rm pairs}$ as a running average over 200\,000 simulated pairs for the moderate-$\sigma^2$ scenario.
-The curve starts noisy (few collisions at small sample sizes, since the collision rate is ${\approx}\,6.7\%$) and converges to the exact $\theta(C^*)$ (red line), confirming that the algebraic formula $\theta(C)=\sum_{i,a}c_{ia}^2/\sum_a o_a^2$ correctly computes the same-source probability from the incidence matrix.
+Figure~\ref{fig:demo-empirical} shows the running value converging to $\theta(C^*)$; the collision rate in this example is about $6.7\%$.
 
 \begin{figure}[htbp]
 \centering
@@ -825,56 +670,27 @@ Blue curve: running empirical $\hat\theta_{\rm pairs}$ over 200\,000 pairs ($\si
 \end{figure}
 
 % ============================================================
-\section{Worked example: quasi-identifier collisions in event logs}
+\section{Worked example: quasi-identifier collisions in an event log}
 \label{sec:worked}
 
-We illustrate the estimator on a synthetic-but-realistic scenario where entity identifiers are unavailable but domain knowledge about activity heterogeneity is available.
-
-\paragraph{Setting.}
 Consider a de-identified event log with $T=5{,}000$ rows, each generated by one of $n=100$ latent entities (users, devices, or patients).
-Each row carries a quasi-identifier value (e.g., a demographic key such as \{age bracket, sex\} or a finer \{birth year, sex, ZIP3\}).
-The analyst observes the value counts $o_1,\dots,o_m$ directly from the log and wants to estimate
+Each row carries a quasi-identifier, for example \{age bracket, sex\} or the finer \{birth year, sex, ZIP3\}.
+The analyst reads the value counts $o_1,\dots,o_m$ off the log and wants
 \[
-\theta = P(\text{same entity}\mid\text{same quasi-identifier value}).
+\theta = P(\text{same entity}\mid\text{same quasi-identifier value}),
 \]
-Operationally, $\theta$ is the precision of using quasi-identifier equality as a blocking key:
-among all pairs of rows that agree on the key, what fraction correspond to the same underlying entity?
+which is the precision of using equality on the quasi-identifier as a blocking key.
+The other two inputs, $n$ and $\sigma^2$, have to come from outside the log.
 
-\paragraph{Inputs.}
-The estimator (Algorithm~\ref{alg:mean}) requires:
-(i)~the value counts~$o$ (computed directly from the log),
-(ii)~the number of active entities~$n$, and
-(iii)~a heterogeneity parameter~$\sigma^2$ describing the across-entity variance in activity volume.
-In practice, $n$ and $\sigma^2$ come from domain knowledge, a privacy-safe aggregate report, or historical data from periods when stable identifiers were available.
+To compare against a known answer, we generate entity activity volumes from a discretized lognormal distribution (log-space standard deviation $1.5$), which gives median degree~$17$, maximum~$1{,}191$, and $\sigma^2\approx 16{,}841$.
+We build two keys: a coarse key with $m=30$ Zipf-distributed values and collision rate $P(\coll)\approx 6.9\%$, and a fine key with $m=300$ mildly skewed values and collision rate $\approx 0.6\%$.
+For each key a graph~$C^*$ is sampled from the configuration model with the generated degrees, giving exact values $\theta(C^*)=0.083$ (coarse) and $0.112$ (fine).
 
-\paragraph{Synthetic ground truth.}
-To evaluate the estimator against a known answer, we generate entity activity volumes from a discretised lognormal distribution (log-space standard deviation $1.5$), producing heavy-tailed heterogeneity (median degree~$17$, maximum~$1{,}191$; resulting $\sigma^2\approx 16{,}841$).
-We construct two quasi-identifier keys of different granularity:
-\begin{itemize}[leftmargin=*]
-\item \textbf{Coarse key} ($m=30$ distinct values, Zipf-distributed): collision rate $P(\coll)\approx 6.9\%$;
-\item \textbf{Fine key} ($m=300$ distinct values, mildly skewed): collision rate $P(\coll)\approx 0.6\%$.
-\end{itemize}
-For each key, a ground-truth graph~$C^*$ is sampled from the configuration model with the generated degrees, giving exact posteriors $\theta(C^*)=0.083$ (coarse) and $\theta(C^*)=0.112$ (fine).
-
-\paragraph{Results.}
-Figure~\ref{fig:worked-example} shows the Theorem~\ref{thm:mean} estimate $\widehat\theta$ as a function of the assumed~$\sigma^2$ for both keys.
-At the true $\sigma^2$, the estimator yields $\widehat\theta=0.080$ (coarse) and $\widehat\theta=0.110$ (fine), closely matching the ground truth.
-Thin horizontal lines show $\theta$ for eight additional configuration-model graphs at the same degrees, confirming tight ensemble concentration.
-
-Three practical conclusions emerge:
-\begin{enumerate}[leftmargin=*]
-\item \textbf{Key granularity matters.}
-      The fine key has a ten-fold lower collision rate but collisions are more informative ($\theta\approx 0.11$ vs.\ $0.08$):
-      when a fine-grained quasi-identifier repeats, it is more likely to be the same entity.
-\item \textbf{Collision lift can be small for coarse keys.}
-      The dotted prior curve $\alpha(\sigma^2)$ (Section~\ref{sec:baselines}) nearly coincides with the estimator for the coarse key,
-      confirming that collisions on broad quasi-identifiers are barely more informative than the unconditional same-source rate.
-      For the fine key, the gap between the prior and the estimator is substantially larger.
-      This contrast is itself a useful diagnostic: the estimator quantifies \emph{how much} a collision adds beyond the prior, guiding the analyst toward keys where collisions carry real evidential weight.
-\item \textbf{Heterogeneity matters.}
-      Under the uniform-entity baseline ($\sigma^2\approx 0$), both estimates drop sharply ($\widehat\theta=0.013$ and $0.045$).
-      The monotone $\sigma^2\mapsto\widehat\theta$ curve allows the analyst to read off how sensitive the conclusion is to the heterogeneity assumption.
-\end{enumerate}
+At the true $\sigma^2$ the estimator gives $\widehat\theta=0.080$ (coarse) and $0.110$ (fine); see Figure~\ref{fig:worked-example}.
+Eight further graphs sampled at the same degrees give values close to these.
+The fine key collides about ten times less often, but a collision on it is more likely to be the same entity.
+For the coarse key the estimate nearly coincides with the prior $\alpha$, so a collision adds little; for the fine key the gap is larger.
+Under uniform degrees ($\sigma^2\approx 0$) the estimates fall to $0.013$ and $0.045$, so the answer here is driven mostly by heterogeneity in activity.
 
 \begin{figure}[htbp]
 \centering
@@ -890,74 +706,21 @@ Blue dot: $\widehat\theta$ at true~$\sigma^2$.}
 \end{figure}
 
 % ============================================================
-\section{Discussion and conclusion}
+\section{Discussion}
 \label{sec:discussion}
 
-\subsection{Interpretation and limitations}
+Under the configuration model, the mean of $\theta$ depends on the entity degrees only through their variance, and the variance of $\theta$ needs one further moment.
+Both statements are exact for the ensemble, and that is also the main limitation.
+Real emission graphs can have structure beyond degrees, for example entities that preferentially emit certain values, and such structure can move $\theta(C)$ away from the ensemble mean by more than the ensemble spread.
+The toy distributions in Section~\ref{sec:toy} show that the spread is not negligible even within the model.
+We have not quantified the effect of block structure or degree correlations.
 
-\paragraph{Why the mean is ``variance-only''.}
-Theorem~\ref{thm:mean} shows that the ensemble mean depends on the entity side only through $M_2=\sum_i \ell_i(\ell_i-1)$, i.e., the degree second moment.
-Thus a single heterogeneity parameter controls the mean estimate.
+Two further gaps remain.
+The theory takes the value marginals as known; the simulations in Section~\ref{sec:sigma} suggest that plug-in error is small after roughly $500$ to $1\,000$ draws at the sizes tested, but we do not propagate it analytically.
+And $\sigma^2$ must be supplied.
+It cannot be estimated from unlabeled draws alone, because the observed values are i.i.d.\ with probabilities $o_a/T$ whatever the entity degrees are; labeled pairs or outside information are needed.
 
-\paragraph{Sanity check connection.}
-Proposition~\ref{prop:sanity} shows that $\alpha$ equals the \emph{unconditional} same-source probability $P(S)$.
-The contribution of this paper is to characterize how conditioning on a collision $\coll$ transforms this baseline into $\E[\theta(C)\mid o,\alpha]$ under the configuration-model ensemble.
-
-\paragraph{Why uncertainty needs more than variance.}
-Theorem~\ref{thm:var} depends on $M_3=\sum_i \ell_i(\ell_i-1)(\ell_i-2)$, a skewness-sensitive statistic.
-Therefore, a single variance parameter does not determine full uncertainty.
-In practice, Monte Carlo bands under a chosen degree model are the most straightforward solution.
-
-\paragraph{Modeling assumptions.}
-The uniform-stub-matching (configuration-model) assumption is a principled default given degree information, but real systems may exhibit structure beyond degrees (e.g., specialization where certain entities preferentially emit certain values).
-Such structure can shift $\theta(C)$ away from the configuration-model mean.
-The toy distributions in Section~\ref{sec:toy} illustrate the spread even under the configuration model; structured deviations can be larger.
-
-\paragraph{Finite-sample estimation of value marginals.}
-The theoretical results assume that the value marginals $o$ (or $P(V{=}v_a)$) are known exactly.
-In practice they are estimated from finite measurements.
-Section~\ref{sec:sigma} demonstrates that the plug-in estimator $\widehat\theta(\hat o)$ converges to the oracle $\widehat\theta(o)$ with ${\approx}\,500$--$1\,000$ draws for the problem sizes tested.
-A natural extension is to propagate sampling error analytically (e.g., via bootstrap over observed values or a Bayesian Dirichlet posterior over value probabilities) to quantify the additional uncertainty from marginal estimation.
-
-\subsection{Future directions}
-
-\paragraph{Value-conditioned collisions.}
-A natural extension is to derive a closed-form expression for the configuration-model ensemble mean of
-\[
-P(S \mid V_1=V_2=v_a),
-\]
-i.e., the same-source posterior conditioned on a collision at a specific value label.
-Such a result would provide a per-value ``collision informativeness'' statistic that complements the global collision event $\coll$.
-
-\paragraph{Multi-field extensions.}
-Record-linkage applications typically compare records on several fields simultaneously (e.g., name, date of birth, postal code), each governed by its own emission spectrum.
-If fields are conditionally independent given the latent entity, the joint same-source posterior factorises into per-field contributions, and the present framework can be applied field by field.
-When fields are correlated (e.g., name and ethnicity), a joint bipartite multigraph over field tuples is needed, and the configuration-model ensemble must respect cross-field dependence structure.
-Whether the ensemble mean of the joint posterior admits a tractable ``variance-only'' parameterisation is an open question.
-A related challenge is aggregating value-conditioned posteriors across multiple observed collisions to form a stronger overall same-source estimate, e.g., by treating per-collision posteriors as evidence factors in a probabilistic linkage objective.
-
-\paragraph{Inverting collisions to estimate \texorpdfstring{$\sigma^2$}{sigma-squared}.}
-This paper treats the entity-degree variance $\sigma^2$ as a domain-knowledge input.
-A complementary direction is to \emph{estimate} $\sigma^2$ from observed data: if many pairs of draws are available, the empirical collision rate constrains $\alpha$ (and hence $\sigma^2$) via the relationship $P(\coll)=\sum_a (o_a/T)^2 \cdot \E[\theta(C)]$.
-More generally, higher-order collision statistics (e.g., triple collisions) may identify additional degree-shape parameters such as $M_3$.
-Formalising this inverse problem (identifiability conditions, finite-sample rates) would make the framework fully data-driven.
-
-\paragraph{Robustness beyond the configuration model.}
-The configuration model is a maximum-entropy baseline, but real emission graphs may exhibit structure such as entity--value affinity (block structure) or degree--degree correlations (assortativity).
-Quantifying how much such departures can shift $\theta(C)$ away from the configuration-model mean (e.g., via worst-case bounds over graphs with given marginals and bounded block structure) would provide robustness guarantees for practitioners.
-
-\paragraph{Nature of the contribution.}
-The entity-resolution and random-graph communities each possess the ingredients for the result in this paper: the bipartite entity-to-value structure is standard in Bayesian ER, and the configuration-model moment calculations are standard in random graph theory.
-That $P(S\mid\coll)$ reduces to the degree variance $\sigma^2$ is therefore not a deep technical achievement but a short bridge between two fields that have not previously been connected in this way.
-We view the simplicity as the point: a single, interpretable scalar replaces either the full (unobserved) emission graph or the empirical frequency adjustments that practitioners currently calibrate from labeled data.
-
-\subsection{Concluding remarks}
-
-We introduced a method for estimating the collision-conditioned same-source probability $P(S\mid \coll)$ in a latent-entity emission model when the full emission graph is unknown.
-Under a maximum-entropy-over-matchings bipartite configuration-model ensemble consistent with observed value marginals, we proved that the ensemble mean of the exact posterior depends on the unknown entity side only through the entity-degree variance (second moment).
-We also derived an analytic expression for ensemble variance across graphs, highlighting an additional dependence on degree skewness.
-Small toy examples exactly enumerate the distribution of $\theta(C)$, validating the mean and variance formulas.
-This yields a compact, interpretable framework: specify (or vary) a single heterogeneity parameter, compute a principled point estimate, and optionally quantify uncertainty via Monte Carlo or by specifying an additional skewness statistic.
+Extensions we have not pursued include comparisons on several fields at once and bounds on $\theta$ under departures from the configuration model.
 
 % ============================================================
 \appendix
@@ -1014,11 +777,11 @@ We compute $\Var(X)$ from second moments:
 \]
 For a fixed unordered pair $\{p,q\}$, there are three possible overlap types:
 \begin{itemize}[leftmargin=*]
-\item \textbf{Reverse pair:} $q$ is $(v,u)$ when $p$ is $(u,v)$. Joint probability is $p_2$.
+\item \emph{Reverse pair:} $q$ is $(v,u)$ when $p$ is $(u,v)$. Joint probability is $p_2$.
 There are exactly $M_2/2$ such unordered pairs.
-\item \textbf{Share one stub:} $(u,v)$ and $(u,w)$, or $(v,u)$ and $(w,u)$, etc., involving three distinct stubs in the same entity. Joint probability is $p_3$.
+\item \emph{Share one stub:} $(u,v)$ and $(u,w)$, or $(v,u)$ and $(w,u)$, etc., involving three distinct stubs in the same entity. Joint probability is $p_3$.
 For entity $i$, the number of unordered pairs of ordered pairs sharing one stub equals $2\fall{\ell_i}{3}$; summing gives $2M_3$.
-\item \textbf{Disjoint:} four distinct stubs. Joint probability is $p_{22}$.
+\item \emph{Disjoint:} four distinct stubs. Joint probability is $p_{22}$.
 The remaining unordered pairs count is $\binom{M_2}{2} - \frac{M_2}{2} - 2M_3$.
 \end{itemize}
 
@@ -1058,16 +821,6 @@ E.~T. Jaynes.
 \newblock Information theory and statistical mechanics.
 \newblock \emph{Physical Review}, 106(4):620--630, 1957.
 
-\bibitem{parknewman2004}
-J.~Park and M.~E.~J. Newman.
-\newblock Statistical mechanics of networks.
-\newblock \emph{Physical Review E}, 70(6):066117, 2004.
-
-\bibitem{garlaschelli2008}
-D.~Garlaschelli and M.~I. Loffredo.
-\newblock Maximum likelihood: extracting unbiased information from complex networks.
-\newblock \emph{Physical Review E}, 78(1):015101, 2008.
-
 \bibitem{newman2010networks}
 M.~E.~J. Newman.
 \newblock \emph{Networks: An Introduction}.
@@ -1075,7 +828,7 @@ M.~E.~J. Newman.
 
 \bibitem{fosdick2018configuring}
 D.~S. Fosdick, D.~B. Larremore, J.~Nishimura, and J.~Ugander.
-\newblock Configuring the configuration model.
+\newblock Configuring random graph models with fixed degree sequences.
 \newblock \emph{SIAM Review}, 60(2):315--355, 2018.
 
 \bibitem{diaconisgangolli1995}
@@ -1085,27 +838,11 @@ P.~Diaconis and A.~Gangolli.
   Vol.~72 of \emph{IMA Volumes in Mathematics and its Applications},
   pages 15--41. Springer, 1995.
 
-\bibitem{dyer1997}
-M.~Dyer, R.~Kannan, and J.~Mount.
-\newblock Sampling contingency tables.
-\newblock \emph{Random Structures \& Algorithms}, 10:487--506, 1997.
-
-\bibitem{chen2005smc}
-Y.~Chen, P.~Diaconis, S.~Holmes, and J.~S. Liu.
-\newblock Sequential {M}onte {C}arlo methods for statistical analysis of tables.
-\newblock \emph{Journal of the American Statistical Association},
-  100(469):109--120, 2005.
-
 \bibitem{patefield1981}
 W.~M. Patefield.
 \newblock Algorithm {AS} 159: An efficient method of generating random $R \times C$
   tables with given row and column totals.
 \newblock \emph{Applied Statistics}, 30(1):91--97, 1981.
-
-\bibitem{diaconis1998algebraic}
-P.~Diaconis and B.~Sturmfels.
-\newblock Algebraic algorithms for sampling from conditional distributions.
-\newblock \emph{The Annals of Statistics}, 26(1):363--397, 1998.
 
 \bibitem{mosimann1962}
 J.~E. Mosimann.
@@ -1139,11 +876,6 @@ W.~E. Winkler.
 \newblock Overview of record linkage and current research directions.
 \newblock Technical Report RR2006/02, U.S. Census Bureau, 2006.
 
-\bibitem{copas1990}
-J.~B. Copas and F.~J. Hilton.
-\newblock Record linkage: Statistical models for matching computer records.
-\newblock \emph{Journal of the Royal Statistical Society, Series A}, 153(3):287--312, 1990.
-
 \bibitem{steorts2016}
 R.~C. Steorts, R.~Hall, and S.~E. Fienberg.
 \newblock A {B}ayesian approach to graphical record linkage and deduplication.
@@ -1164,42 +896,11 @@ L.~Sweeney.
 \newblock $k$-anonymity: A model for protecting privacy.
 \newblock \emph{International Journal of Uncertainty, Fuzziness and Knowledge-Based Systems}, 10(5):557--570, 2002.
 
-\bibitem{narayanan2008}
-A.~Narayanan and V.~Shmatikov.
-\newblock Robust de-anonymization of large sparse datasets.
-\newblock In \emph{IEEE Symposium on Security and Privacy}, pages 111--125, 2008.
-
-\bibitem{elmagarmid2007}
-A.~K. Elmagarmid, P.~G. Ipeirotis, and V.~S. Verykios.
-\newblock Duplicate record detection: A survey.
-\newblock \emph{IEEE Transactions on Knowledge and Data Engineering}, 19:1--16, 2007.
-
-\bibitem{hernandez1995}
-M.~A. Hern{\'a}ndez and S.~J. Stolfo.
-\newblock The merge/purge problem for large databases.
-\newblock In \emph{Proceedings of ACM SIGMOD}, pages 127--138, 1995.
-
 \bibitem{christen2012book}
 P.~Christen.
 \newblock \emph{Data Matching: Concepts and Techniques for Record Linkage, Entity Resolution, and Duplicate Detection}.
 \newblock Springer, 2012.
 
-\bibitem{christen2012survey}
-P.~Christen.
-\newblock A survey of indexing techniques for scalable record linkage and deduplication.
-\newblock \emph{IEEE Transactions on Knowledge and Data Engineering}, 24(9):1537--1555, 2012.
-
-\bibitem{getoor2012}
-L.~Getoor and A.~Machanavajjhala.
-\newblock Entity resolution: theory, practice \& open challenges.
-\newblock \emph{Proceedings of the VLDB Endowment}, 5(12):2018--2019, 2012.
-
-\bibitem{bhattacharya2007}
-I.~Bhattacharya and L.~Getoor.
-\newblock Collective entity resolution in relational data.
-\newblock \emph{ACM Transactions on Knowledge Discovery from Data}, 1(1):Article~5, 2007.
-
 \end{thebibliography}
 
 \end{document}
-
